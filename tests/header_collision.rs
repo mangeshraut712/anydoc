@@ -1,7 +1,5 @@
-//! Header detection when a body cell repeats its own column's label. One
-//! value equal to the header (`region` under `region`) must not outweigh a
-//! typed column under a text label, in any grid format that has no declared
-//! header row.
+//! Header detection in tables with no declared header row. Covers repeated
+//! column labels in body rows and wrapped labels in Word documents.
 
 use anydoc::{Format, to_markdown_bytes};
 use std::io::{Cursor, Write};
@@ -175,4 +173,48 @@ fn no_collision_is_unchanged() {
         md.trim_end(),
         "| city | region | pop |\n| --- | --- | --- |\n| Paris | north | 100 |\n| Lyon | south | 200 |\n| Nice | east | 300 |"
     );
+}
+
+fn assert_wrapped_docx_header(separator: &str) {
+    let document = format!(
+        r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+        <w:body><w:tbl>
+          <w:tr>
+            <w:tc><w:p><w:r><w:t>Date</w:t></w:r></w:p></w:tc>
+            <w:tc><w:p><w:r><w:t>Start</w:t>{separator}<w:t>End</w:t></w:r></w:p></w:tc>
+            <w:tc><w:p><w:r><w:t>Room</w:t></w:r></w:p></w:tc>
+          </w:tr>
+          <w:tr>
+            <w:tc><w:p><w:r><w:t>2026-11-01</w:t></w:r></w:p></w:tc>
+            <w:tc><w:p><w:r><w:t>9:00</w:t></w:r></w:p></w:tc>
+            <w:tc><w:p><w:r><w:t>A</w:t></w:r></w:p></w:tc>
+          </w:tr>
+          <w:tr>
+            <w:tc><w:p><w:r><w:t>2026-11-02</w:t></w:r></w:p></w:tc>
+            <w:tc><w:p><w:r><w:t>10:00</w:t></w:r></w:p></w:tc>
+            <w:tc><w:p><w:r><w:t>B</w:t></w:r></w:p></w:tc>
+          </w:tr>
+        </w:tbl></w:body></w:document>"#
+    );
+    let bytes = zip(&[("word/document.xml", &document)]);
+    let md = to_markdown_bytes(&bytes, Format::Docx).unwrap();
+    assert_eq!(
+        md.trim_end(),
+        concat!(
+            "| Date | Start<br>End | Room |\n",
+            "| --- | --- | --- |\n",
+            "| 2026-11-01 | 9:00 | A |\n",
+            "| 2026-11-02 | 10:00 | B |"
+        )
+    );
+}
+
+#[test]
+fn wrapped_docx_header_with_two_paragraphs() {
+    assert_wrapped_docx_header("</w:r></w:p><w:p><w:r>");
+}
+
+#[test]
+fn wrapped_docx_header_with_a_line_break() {
+    assert_wrapped_docx_header("<w:br/>");
 }
