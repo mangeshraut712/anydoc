@@ -1,0 +1,41 @@
+name: Verify AnyDoc Windows ARM64
+on:
+  push:
+    branches: [verify/anydoc-windows-arm64-dec11]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: windows-11-arm
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: node
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          architecture: arm64
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-pc-windows-msvc
+      - run: node -e "require('node:assert/strict').equal(process.platform + '-' + process.arch, 'win32-arm64')"
+      - run: npm ci
+      - run: npm run build -- --target aarch64-pc-windows-msvc
+      - run: npm test
+      - name: Generate platform package and exercise released-file layout
+        run: |
+          npx --no-install napi create-npm-dirs
+          New-Item -Type Directory artifacts/bindings-aarch64-pc-windows-msvc -Force
+          Move-Item anydoc.win32-arm64-msvc.node artifacts/bindings-aarch64-pc-windows-msvc
+          npm run artifacts
+          Push-Location npm/win32-arm64-msvc
+          npm pack --ignore-scripts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+          New-Item -Type Directory node_modules/@firecrawl/anydoc-win32-arm64-msvc -Force
+          tar -xzf (Get-ChildItem npm/win32-arm64-msvc/*.tgz).FullName --strip-components=1 -C node_modules/@firecrawl/anydoc-win32-arm64-msvc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (Test-Path anydoc.win32-arm64-msvc.node) { Remove-Item anydoc.win32-arm64-msvc.node }
+          node -e "const assert = require('node:assert/strict'); const p = require('@firecrawl/anydoc-win32-arm64-msvc/package.json'); assert.deepEqual(p.cpu,['arm64']); assert.deepEqual(p.os,['win32']); assert.equal(require('./anydoc.js').formatFromExtension('docx'),'docx'); console.log(p.name, p.main, process.arch)"
