@@ -24,12 +24,22 @@ jobs:
       - run: npm ci
       - run: npm run build -- --target aarch64-pc-windows-msvc
       - run: npm test
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bindings-aarch64-pc-windows-msvc
+          path: node/anydoc.win32-arm64-msvc.node
+          if-no-files-found: error
       - name: Generate platform package and exercise released-file layout
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           npx --no-install napi create-npm-dirs
           New-Item -Type Directory artifacts/bindings-aarch64-pc-windows-msvc -Force
           Move-Item anydoc.win32-arm64-msvc.node artifacts/bindings-aarch64-pc-windows-msvc
+          gh release download v0.2.5 --repo firecrawl/anydoc --pattern '*.node' --dir artifacts/other-platforms
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm run artifacts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Push-Location npm/win32-arm64-msvc
           npm pack --ignore-scripts
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
